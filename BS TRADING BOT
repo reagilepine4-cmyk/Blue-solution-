@@ -1,0 +1,69 @@
+//+------------------------------------------------------------------+
+//| Hybrid Scalping + Trend EA                                      |
+//| Works on Forex, Stocks & Indices                                |
+//+------------------------------------------------------------------+
+#property strict
+
+input double RiskPercent = 1.0;
+input int FastEMA = 50;
+input int SlowEMA = 200;
+input int RSI_Period = 14;
+input double ATR_Multiplier = 1.5;
+input int MaxTradesPerDay = 5;
+
+int tradesToday = 0;
+datetime lastTradeDay = 0;
+
+//+------------------------------------------------------------------+
+double CalculateLot(double stopLossPoints)
+{
+   double risk = AccountBalance() * (RiskPercent / 100.0);
+   double lot = risk / (stopLossPoints * _Point * SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE));
+   return NormalizeDouble(lot, 2);
+}
+
+//+------------------------------------------------------------------+
+bool IsNewDay()
+{
+   datetime currentDay = iTime(_Symbol, PERIOD_D1, 0);
+   if(currentDay != lastTradeDay)
+   {
+      tradesToday = 0;
+      lastTradeDay = currentDay;
+      return true;
+   }
+   return false;
+}
+
+//+------------------------------------------------------------------+
+void OnTick()
+{
+   IsNewDay();
+   if(tradesToday >= MaxTradesPerDay) return;
+
+   double emaFast = iMA(_Symbol, PERIOD_H1, FastEMA, 0, MODE_EMA, PRICE_CLOSE, 0);
+   double emaSlow = iMA(_Symbol, PERIOD_H1, SlowEMA, 0, MODE_EMA, PRICE_CLOSE, 0);
+   double rsi = iRSI(_Symbol, PERIOD_M5, RSI_Period, PRICE_CLOSE, 0);
+   double atr = iATR(_Symbol, PERIOD_M5, 14, 0);
+
+   bool upTrend = emaFast > emaSlow;
+   bool downTrend = emaFast < emaSlow;
+
+   if(upTrend && rsi < 30)
+   {
+      double sl = atr * ATR_Multiplier;
+      double lot = CalculateLot(sl/_Point);
+
+      trade.Buy(lot, _Symbol, Ask, Ask-sl, Ask+sl*2);
+      tradesToday++;
+   }
+
+   if(downTrend && rsi > 70)
+   {
+      double sl = atr * ATR_Multiplier;
+      double lot = CalculateLot(sl/_Point);
+
+      trade.Sell(lot, _Symbol, Bid, Bid+sl, Bid-sl*2);
+      tradesToday++;
+   }
+}
